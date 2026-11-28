@@ -1,5 +1,5 @@
 /*
- * 分享圖：限時動態 9:16／貼文 4:5。web-0.52 起結果分享圖只剩簡單版：插畫、第幾篇、2–3 節經文，光景小小放右上。
+ * 分享圖：限時動態 9:16／貼文 4:5。web-0.52 起結果分享圖只剩簡單版：插畫、第幾篇、2–3 節經文，光景小小放右上。web-0.55 插畫放大、篇號壓在插畫下緣，篇號與經文左齊，經文改思源宋體中字重、左齊加節數。
  * （以下風景版／數據版的函式保留備查，目前沒有使用。）
  * web-0.7 折衷版：米色紙底、深綠襯線字、直排光景名稱、插畫以「印在紙上」的方式疊合。
  * 只畫出光景、詩篇與（數據版的）八個面向位置，不包含任何題目或選項內容。
@@ -31,6 +31,9 @@
   /* ---------- 基本繪圖工具 ---------- */
   const serif = (c, w, s) => (c.font = `${w} ${s}px ${SERIF}`);
   const sans = (c, w, s) => (c.font = `${w} ${s}px ${SANS}`);
+  /* web-0.53 經文字體：思源宋體中字重，字距略開 */
+  const vfont = (c, s) => serif(c, 500, s);
+  const vspace = (s) => s * 0.05;
   /** 設定字距（瀏覽器不支援時自動略過，不影響排版正確性）。 */
   const spacing = (c, px) => { try { c.letterSpacing = `${px}px`; } catch (e) { /* 略過 */ } };
 
@@ -396,65 +399,69 @@
       const cs = 34 * k; skyChip(c, d.stage, R - nw - 12 * k - cs, cy - cs / 2, cs);
       c.textBaseline = 'alphabetic'; }
     const ex = exLines(d);
-    let paras = ex.paras, ref = ex.ref;
-    const top = story ? MAIN_TOP : cy + 46, bottom = story ? MAIN_BOTTOM + 30 : 1240;
+    let paras = ex.paras, ref = ex.ref, vnums = (ex.vs || []).map((v) => v.split('-')[0]);
+    const hang = vnums.length === paras.length;
+    const top = story ? MAIN_TOP - 10 : cy + 36, bottom = story ? MAIN_BOTTOM + 40 : 1226;
     const maxW = R - M - 40;
-    const numBig = story ? 132 : 104, numSmall = story ? 40 : 32, titleS = story ? 30 : 25, refS = story ? 28 : 24;
-    const numH = numBig * 0.86, titleH = titleS * 1.9;
-    const layout = (sz) => {
-      serif(c, 700, sz);
-      const blocks = paras.map((t) => verseWrap(c, t, maxW, 16));
-      const lh = sz * 1.62, pg = sz * 0.5;
-      const n = blocks.reduce((a, b) => a + b.length, 0);
+    const numBig = story ? 116 : 92, numSmall = story ? 36 : 29, titleS = story ? 28 : 23, refS = story ? 27 : 23;
+    const numH = numBig * 0.86, titleH = titleS * 1.8, gapV = story ? 38 : 24;
+    // 篇號壓在插畫下緣淡出的地方，插畫可以大一點
+    const lap = numH * 0.8;
+    const layout = (list, sz) => {
+      vfont(c, sz); spacing(c, vspace(sz));
+      const blocks = list.map((t) => verseWrap(c, t, maxW - (hang ? sz * 0.8 : 0), 16));
+      spacing(c, 0);
+      const lh = sz * 1.72, pg = sz * 0.6, n = blocks.reduce((x, y) => x + y.length, 0);
       return { sz, blocks, lh, pg, h: n * lh + pg * (blocks.length - 1) };
     };
-    const sizes = story ? [64, 60, 56, 52, 48, 44, 40] : [54, 50, 46, 42, 38, 34];
-    const artMax = story ? 620 : 420, artMin = story ? 400 : 260, gapA = story ? 34 : 20, gapV = story ? 46 : 30;
-    const need = (a, L) => a + gapA + numH + titleH + gapV + L.h + refS * 2.6;
-    // 先保經文字級，再用剩下的空間放插畫（插畫至少 artMin）
-    let pick = null, aS = artMax;
-    for (const sz of sizes) {
-      const L = layout(sz), room = Math.floor((bottom - top) - need(0, L));
-      if (room >= artMin) { pick = L; aS = Math.min(artMax, room); break; }
-    }
-    // 三節太長、字會變太小時，改放前兩節，讓經文維持大字
-    if ((!pick || pick.sz < (story ? 52 : 44)) && paras.length > 2 && ex.vs) {
-      const two = paras.slice(0, 2), n = d.psalm.psalm, a = ex.vs[0].split('-')[0], b = ex.vs[1].split('-').pop();
-      const keep = { paras, pick, aS };
-      paras = two;
-      pick = null;
-      for (const sz of sizes) {
-        const L = layout(sz), room = Math.floor((bottom - top) - need(0, L));
-        if (room >= artMin) { pick = L; aS = Math.min(artMax, room); break; }
+    const textH = (L) => numH - lap + titleH + gapV + L.h + refS * 2.5;
+    const artMax = story ? 760 : 510, artMin = story ? 560 : 370;
+    const artFor = (L) => Math.min(artMax, bottom - top - textH(L));
+    const sizes = story ? [60, 56, 52, 50, 48, 46, 44, 42] : [50, 48, 46, 44, 42, 40, 38, 36];
+    const good = story ? 50 : 42;
+    const tryList = (list) => { for (const sz of sizes) { const L = layout(list, sz); if (artFor(L) >= artMin) return L; } return null; };
+    let pick = tryList(paras);
+    if ((!pick || pick.sz < good) && paras.length > 2 && ex.vs) {
+      const two = tryList(paras.slice(0, 2));
+      if (two && (!pick || two.sz > pick.sz)) {
+        pick = two; paras = paras.slice(0, 2); vnums = vnums.slice(0, 2);
+        ref = `詩篇 ${d.psalm.psalm}:${ex.vs[0].split('-')[0]}-${ex.vs[1].split('-').pop()}`;
+        const lb = pick.blocks[pick.blocks.length - 1]; lb[lb.length - 1] = lb[lb.length - 1].replace(/[，；：、]$/, '……');
       }
-      if (pick && (!keep.pick || pick.sz > keep.pick.sz)) {
-        ref = `詩篇 ${n}:${a}-${b}`;
-        pick.blocks[pick.blocks.length - 1] = pick.blocks[pick.blocks.length - 1].map((l, i, arr) => (i === arr.length - 1 ? l.replace(/[，；：、]$/, '……') : l));
-      } else { paras = keep.paras; pick = keep.pick; aS = keep.aS; }
     }
-    if (!pick) { pick = layout(sizes[sizes.length - 1]); aS = Math.max(160, Math.floor((bottom - top) - need(0, pick))); }
-    // 整組垂直置中
-    const total = need(aS, pick);
-    let y = top + Math.max(0, ((bottom - top) - total) / 2);
+    if (!pick) pick = layout(paras, sizes[sizes.length - 1]);
+    const aS = Math.max(story ? 460 : 310, artFor(pick));
+    // 篇號、標題、經文、出處共用同一條左邊線：經文欄整欄置中後的左緣
+    vfont(c, pick.sz); spacing(c, vspace(pick.sz));
+    const lw = Math.max(...pick.blocks.flat().map((l) => c.measureText(l).width));
+    spacing(c, 0);
+    const room = hang ? pick.sz * 0.8 : 0, x0 = Math.round((W - lw + room) / 2);
+    let y = top + Math.max(0, (bottom - top - aS - textH(pick)) / 2);
     await art(c, d, (W - aS) / 2, y, aS);
-    y += aS + gapA;
+    y += aS - lap;
+    // 篇號後面一圈淡淡的紙色，讓字從插畫上浮出來
     const nm = numeral(c, d.psalm.psalm, 0, 0, numBig, numSmall, R - M, true);
-    numeral(c, d.psalm.psalm, (W - nm.w) / 2, y + numH, numBig, numSmall, R - M);
+    { const rx = nm.w * 0.66, ry = numH * 0.95, gx = x0 + nm.w / 2, gy = y + numH * 0.55;
+      c.save(); c.translate(gx, gy); c.scale(1, ry / rx);
+      const g = c.createRadialGradient(0, 0, rx * 0.35, 0, 0, rx);
+      g.addColorStop(0, 'rgba(255,247,232,.92)'); g.addColorStop(1, 'rgba(255,247,232,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(0, 0, rx, 0, Math.PI * 2); c.fill(); c.restore(); }
+    numeral(c, d.psalm.psalm, x0, y + numH, numBig, numSmall, R - M);
     y += numH;
-    c.textAlign = 'center'; c.fillStyle = SOFT; serif(c, 500, titleS);
-    c.fillText(wrap(c, d.psalm.title, maxW)[0], W / 2, y + titleH * 0.78);
+    c.textAlign = 'left'; c.fillStyle = SOFT; serif(c, 500, titleS);
+    c.fillText(wrap(c, d.psalm.title, R - x0)[0], x0, y + titleH * 0.76);
     y += titleH + gapV;
-    c.fillStyle = INK; serif(c, 700, pick.sz); spacing(c, pick.sz * 0.03);
     pick.blocks.forEach((b, i) => {
-      for (const l of b) { c.fillText(l, W / 2, y + pick.lh * 0.74); y += pick.lh; }
+      if (hang) { c.textAlign = 'right'; c.fillStyle = ORANGE; spacing(c, 0); sans(c, 700, Math.round(pick.sz * 0.36)); c.fillText(vnums[i], x0 - pick.sz * 0.3, y + pick.lh * 0.74 - pick.sz * 0.42); }
+      c.textAlign = 'left'; c.fillStyle = INK; vfont(c, pick.sz); spacing(c, vspace(pick.sz));
+      for (const l of b) { c.fillText(l, x0, y + pick.lh * 0.74); y += pick.lh; }
       if (i < pick.blocks.length - 1) y += pick.pg;
     });
     spacing(c, 0);
-    y += refS * 0.9;
-    c.fillStyle = ORANGE; c.fillRect(W / 2 - 26 * k, y, 52 * k, 4 * k);
-    sans(c, 700, refS); spacing(c, refS * 0.1); c.fillStyle = INK;
-    c.fillText(`${ref}（和合本）`, W / 2 + refS * 0.05, y + refS * 1.6); spacing(c, 0);
-    // 頁尾：一句話（左）、網址（右）
+    y += refS * 0.8;
+    c.fillStyle = ORANGE; c.fillRect(x0, y, 52 * k, 4 * k);
+    c.textAlign = 'left'; sans(c, 700, refS); spacing(c, refS * 0.1); c.fillStyle = INK;
+    c.fillText(`${ref}（和合本）`, x0, y + refS * 1.6); spacing(c, 0);
     footer(c, story ? SAFE_FOOT : 1288, story ? 24 : 22);
   }
 
