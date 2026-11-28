@@ -1,5 +1,6 @@
 /*
- * 分享圖：「我的生命光景」風景版／數據版 × 限時動態 9:16／貼文 4:5。
+ * 分享圖：限時動態 9:16／貼文 4:5。web-0.52 起結果分享圖只剩簡單版：插畫、第幾篇、2–3 節經文，光景小小放右上。
+ * （以下風景版／數據版的函式保留備查，目前沒有使用。）
  * web-0.7 折衷版：米色紙底、深綠襯線字、直排光景名稱、插畫以「印在紙上」的方式疊合。
  * 只畫出光景、詩篇與（數據版的）八個面向位置，不包含任何題目或選項內容。
  * 繪製前先等字體載入，避免分享圖用到備用字體。
@@ -10,7 +11,7 @@
   const SERIF = '"Noto Serif TC","Noto Serif CJK TC","Songti TC","PMingLiU",serif';
   const SANS = '"Noto Sans TC","Noto Sans CJK TC","PingFang TC","Microsoft JhengHei",sans-serif';
   const INK = '#17402A', SOFT = '#45604C', ORANGE = '#EB5A0C', YELLOW = '#FFD24D', PAPER = '#FFF7E8', LINE = '#E3CFA6', TRACK = '#B9C7AE';
-  const DOTS = ['#D77747', '#E6AE4B', '#C7BD85', '#91A48A'];
+  const DOTS = ['#E5602A', '#F2C230', '#1E4632', '#8FA987']; // web-0.52 與頁首同色
   const DIMS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   const M = 72, W = 1080, R = W - M; // 左右邊界
   let opts = { style: 'scene', ratio: 'story' }, lastBlob = null, lastFocus = null, data = null, drawing = 0;
@@ -376,6 +377,87 @@
     footer(c, SAFE_FOOT, 24);
   }
 
+  /* ---------- 結果分享圖（web-0.52 簡化版）：插畫、第幾篇、2–3 節大字經文，光景小小放在右上 ---------- */
+  function exLines(d) {
+    const ex = d.verse && d.verse.ex;
+    if (ex && ex.verses && ex.verses.length) return { paras: ex.verses.map((v) => v.lines.join('')), ref: ex.ref, vs: ex.verses.map((v) => v.v) };
+    return d.verse ? { paras: [d.verse.text], ref: d.verse.ref } : { paras: [], ref: '' };
+  }
+  async function simpleCard(c, d, name, H) {
+    const story = H > 1500, k = story ? 34 / 30 : 1;
+    const cy = story ? SAFE_TOP : 82;
+    // 頁首：品牌圈＋教會小本本（左）；小小的天空圓章＋光景名稱（右）
+    { const r = 9 * k; let x = M + r;
+      for (const col of DOTS) { c.fillStyle = col; c.beginPath(); c.arc(x, cy, r, 0, Math.PI * 2); c.fill(); x += r * 2 + 8 * k; }
+      c.textBaseline = 'middle'; c.textAlign = 'left'; c.fillStyle = INK;
+      serif(c, 900, 30 * k); spacing(c, 30 * k * 0.08); c.fillText(T().brand, x + 10 * k - r, cy + 1); spacing(c, 0);
+      sans(c, 700, 24 * k); spacing(c, 24 * k * 0.12); c.fillStyle = SOFT; c.textAlign = 'right';
+      const nw = c.measureText(name).width; c.fillText(name, R + 24 * k * 0.12, cy + 1); spacing(c, 0);
+      const cs = 34 * k; skyChip(c, d.stage, R - nw - 12 * k - cs, cy - cs / 2, cs);
+      c.textBaseline = 'alphabetic'; }
+    const ex = exLines(d);
+    let paras = ex.paras, ref = ex.ref;
+    const top = story ? MAIN_TOP : cy + 46, bottom = story ? MAIN_BOTTOM + 30 : 1240;
+    const maxW = R - M - 40;
+    const numBig = story ? 132 : 104, numSmall = story ? 40 : 32, titleS = story ? 30 : 25, refS = story ? 28 : 24;
+    const numH = numBig * 0.86, titleH = titleS * 1.9;
+    const layout = (sz) => {
+      serif(c, 700, sz);
+      const blocks = paras.map((t) => verseWrap(c, t, maxW, 16));
+      const lh = sz * 1.62, pg = sz * 0.5;
+      const n = blocks.reduce((a, b) => a + b.length, 0);
+      return { sz, blocks, lh, pg, h: n * lh + pg * (blocks.length - 1) };
+    };
+    const sizes = story ? [64, 60, 56, 52, 48, 44, 40] : [54, 50, 46, 42, 38, 34];
+    const artMax = story ? 620 : 420, artMin = story ? 400 : 260, gapA = story ? 34 : 20, gapV = story ? 46 : 30;
+    const need = (a, L) => a + gapA + numH + titleH + gapV + L.h + refS * 2.6;
+    // 先保經文字級，再用剩下的空間放插畫（插畫至少 artMin）
+    let pick = null, aS = artMax;
+    for (const sz of sizes) {
+      const L = layout(sz), room = Math.floor((bottom - top) - need(0, L));
+      if (room >= artMin) { pick = L; aS = Math.min(artMax, room); break; }
+    }
+    // 三節太長、字會變太小時，改放前兩節，讓經文維持大字
+    if ((!pick || pick.sz < (story ? 52 : 44)) && paras.length > 2 && ex.vs) {
+      const two = paras.slice(0, 2), n = d.psalm.psalm, a = ex.vs[0].split('-')[0], b = ex.vs[1].split('-').pop();
+      const keep = { paras, pick, aS };
+      paras = two;
+      pick = null;
+      for (const sz of sizes) {
+        const L = layout(sz), room = Math.floor((bottom - top) - need(0, L));
+        if (room >= artMin) { pick = L; aS = Math.min(artMax, room); break; }
+      }
+      if (pick && (!keep.pick || pick.sz > keep.pick.sz)) {
+        ref = `詩篇 ${n}:${a}-${b}`;
+        pick.blocks[pick.blocks.length - 1] = pick.blocks[pick.blocks.length - 1].map((l, i, arr) => (i === arr.length - 1 ? l.replace(/[，；：、]$/, '……') : l));
+      } else { paras = keep.paras; pick = keep.pick; aS = keep.aS; }
+    }
+    if (!pick) { pick = layout(sizes[sizes.length - 1]); aS = Math.max(160, Math.floor((bottom - top) - need(0, pick))); }
+    // 整組垂直置中
+    const total = need(aS, pick);
+    let y = top + Math.max(0, ((bottom - top) - total) / 2);
+    await art(c, d, (W - aS) / 2, y, aS);
+    y += aS + gapA;
+    const nm = numeral(c, d.psalm.psalm, 0, 0, numBig, numSmall, R - M, true);
+    numeral(c, d.psalm.psalm, (W - nm.w) / 2, y + numH, numBig, numSmall, R - M);
+    y += numH;
+    c.textAlign = 'center'; c.fillStyle = SOFT; serif(c, 500, titleS);
+    c.fillText(wrap(c, d.psalm.title, maxW)[0], W / 2, y + titleH * 0.78);
+    y += titleH + gapV;
+    c.fillStyle = INK; serif(c, 700, pick.sz); spacing(c, pick.sz * 0.03);
+    pick.blocks.forEach((b, i) => {
+      for (const l of b) { c.fillText(l, W / 2, y + pick.lh * 0.74); y += pick.lh; }
+      if (i < pick.blocks.length - 1) y += pick.pg;
+    });
+    spacing(c, 0);
+    y += refS * 0.9;
+    c.fillStyle = ORANGE; c.fillRect(W / 2 - 26 * k, y, 52 * k, 4 * k);
+    sans(c, 700, refS); spacing(c, refS * 0.1); c.fillStyle = INK;
+    c.fillText(`${ref}（和合本）`, W / 2 + refS * 0.05, y + refS * 1.6); spacing(c, 0);
+    // 頁尾：一句話（左）、網址（右）
+    footer(c, story ? SAFE_FOOT : 1288, story ? 24 : 22);
+  }
+
   /* ---------- 經文分享圖（讀全文頁「今天想記住的一節」） ---------- */
   async function verseCard(c, d, H) {
     const story = H > 1500, k = story ? 34 / 30 : 1;
@@ -436,9 +518,10 @@
     const name = d.stage.replace(/^\d\s*/, '');
     const allText = T().brand + T().shareTitle + name + d.stageLine + d.psalm.title + '詩篇第篇八個面向，我和這篇詩的位置' + (d.verse ? d.verse.text + d.verse.ref : '') + d.tags.join('') + (T().shareFooterLeft || '') + (T().shareUrl || '') + Object.values(T().dimNames).join('') + Object.values(T().dimEnds).flat().join('') + '0123456789:-・…';
     await fontsReady(allText);
-    paper(c, H, d.stage);
-    const story = opts.ratio === 'story', scene = opts.style === 'scene';
-    await (scene ? (story ? storyScene : postScene) : (story ? storyData : postData))(c, d, name);
+    const ex = exLines(d);
+    await fontsReady(ex.paras.join('') + ex.ref + '（和合本）');
+    paper(c, H);
+    await simpleCard(c, d, name, H);
     return finish(off, my, H);
   }
 
@@ -468,10 +551,10 @@
     const verse = d.kind === 'verse';
     $('share-title').textContent = verse ? '經文分享圖' : '製作分享圖';
     const styleSeg = document.querySelector('#share-sheet [data-style]').parentElement;
-    styleSeg.hidden = verse;
+    styleSeg.hidden = true; // web-0.52：結果分享圖只剩一種簡單版
     $('share-link').hidden = verse || !d.link;
     $('share-note').textContent = verse ? '圖上只會有這一節經文和出處。'
-      : opts.style === 'data' ? '數據版會顯示你和這篇詩在八個面向的大致位置，但不會出現題目或你的選項。' : '分享圖只包含詩篇與光景，不會出現你的作答內容。';
+      : '分享圖只有插畫、詩篇和經文，不會出現你的作答內容。';
     $('share-sheet').hidden = false; tip(); loading(); $('share-close').focus(); draw(d);
     if (root.track) root.track('share_open', { kind: verse ? 'verse' : 'result' });
   }
@@ -488,14 +571,14 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('share-sheet').hidden) close(); });
   const fname = () => data.kind === 'verse'
     ? `今天想記住的經文-${data.verse.ref.replace(/[ :]/g, (m) => (m === ':' ? '-' : ''))}-${opts.ratio === 'story' ? '9x16' : '4x5'}.png`
-    : `我的生命光景-詩篇${data.psalm.psalm}-${opts.style === 'data' ? '數據' : '風景'}-${opts.ratio === 'story' ? '9x16' : '4x5'}.png`;
+    : `詩篇${data.psalm.psalm}-${opts.ratio === 'story' ? '9x16' : '4x5'}.png`;
   $('share-save').onclick = () => {
     if (!lastBlob) return;
     const a = document.createElement('a'); a.href = URL.createObjectURL(lastBlob); a.download = fname();
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     imgEvent('download');
   };
-  const imgEvent = (method) => root.track && root.track('share_image', { method, kind: data.kind === 'verse' ? 'verse' : 'result', ratio: opts.ratio, style: data.kind === 'verse' ? 'verse' : opts.style });
+  const imgEvent = (method) => root.track && root.track('share_image', { method, kind: data.kind === 'verse' ? 'verse' : 'result', ratio: opts.ratio, style: data.kind === 'verse' ? 'verse' : 'simple' });
   $('share-native').onclick = async () => {
     const msg = data.kind === 'verse' ? {} : { text: `我現在的光景適合讀詩篇 ${data.psalm.psalm} 篇，你也來測測看：${data.link || ''}` };
     try { await navigator.share({ files: [new File([lastBlob], fname(), { type: 'image/png' })], title: T().shareTitle, ...msg }); imgEvent('native'); } catch (e) { /* 使用者取消 */ }
